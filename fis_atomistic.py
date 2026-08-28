@@ -117,7 +117,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -129,12 +129,12 @@ import numpy as np
 @dataclass
 class Structure:
     symbols: List[str]
-    positions: np.ndarray        # Cartesian, (N,3)
-    cell: np.ndarray             # row lattice vectors, (3,3)
-    pbc: np.ndarray              # bool, (3,)
+    positions: np.ndarray
+    cell: np.ndarray
+    pbc: np.ndarray
 
 
-Neighbor = Tuple[int, np.ndarray, float]  # (j, minimum-image rij, R)
+Neighbor = Tuple[int, np.ndarray, float]
 
 
 # ---------------------------------------------------------------------
@@ -160,55 +160,101 @@ def parse_species(text: Optional[str]) -> Optional[Set[str]]:
 
 def parse_pbc(text: str) -> np.ndarray:
     text = text.lower().strip()
+
     if text in {"none", "no", "false", "0"}:
         return np.array([False, False, False], dtype=bool)
+
     if not set(text).issubset(set("xyz")):
-        raise ValueError("--pbc must be xyz, xy, xz, yz, x, y, z, or none.")
-    return np.array(["x" in text, "y" in text, "z" in text], dtype=bool)
+        raise ValueError(
+            "--pbc must be xyz, xy, xz, yz, x, y, z, or none."
+        )
+
+    return np.array(
+        ["x" in text, "y" in text, "z" in text],
+        dtype=bool,
+    )
 
 
-def parse_pair_dict(text: Optional[str]) -> Dict[Tuple[str, str], float]:
+def parse_pair_dict(
+    text: Optional[str],
+) -> Dict[Tuple[str, str], float]:
+
     if not text:
         return {}
+
     raw = json.loads(text)
+
     out: Dict[Tuple[str, str], float] = {}
+
     for key, value in raw.items():
+
         bits = re.split(r"[-_:]", str(key))
         bits = [b for b in bits if b]
+
         if len(bits) != 2:
             raise ValueError(
-                f"Cannot parse pair key '{key}'. Use e.g. 'Si-O' or 'A-B'."
+                f"Cannot parse pair key '{key}'. "
+                "Use e.g. 'Si-O' or 'A-B'."
             )
+
         out[canonical_pair(bits[0], bits[1])] = float(value)
+
     return out
 
 
-def parse_channels(text: Optional[str], dim: int = 3) -> List[str]:
+def parse_channels(
+    text: Optional[str],
+    dim: int = 3,
+) -> List[str]:
+
     if text is None:
         return ["xy"] if dim == 2 else ["xy", "xz", "yz"]
-    channels = [x.strip().lower() for x in text.split(",") if x.strip()]
+
+    channels = [
+        x.strip().lower()
+        for x in text.split(",")
+        if x.strip()
+    ]
+
     valid = {"xy", "xz", "yz"}
-    bad = [x for x in channels if x not in valid]
+
+    bad = [
+        x for x in channels
+        if x not in valid
+    ]
+
     if bad:
-        raise ValueError(f"Unsupported channels: {bad}. Use xy,xz,yz.")
+        raise ValueError(
+            f"Unsupported channels: {bad}. Use xy,xz,yz."
+        )
+
     if not channels:
-        raise ValueError("At least one strain channel is required.")
+        raise ValueError(
+            "At least one strain channel is required."
+        )
+
     return channels
 
 
-def minimum_image(rij_cart: np.ndarray, cell: np.ndarray, pbc: np.ndarray) -> np.ndarray:
-    """
-    General triclinic minimum image using fractional coordinates.
+def minimum_image(
+    rij_cart: np.ndarray,
+    cell: np.ndarray,
+    pbc: np.ndarray,
+) -> np.ndarray:
 
-    This standard rounding form is exact for orthorhombic cells and works
-    for many ordinary triclinic simulation cells. For highly skewed cells,
-    ASE's neighbor-list shift vectors are preferred and are used when ASE
-    I/O/neighbor-list support is available.
     """
+    Minimum-image vector using fractional coordinates.
+
+    The ASE neighbor list is preferred for general triclinic cells.
+    This routine is mainly the fallback implementation.
+    """
+
     frac = np.asarray(rij_cart, float) @ np.linalg.inv(cell)
+
     for d in range(3):
         if pbc[d]:
             frac[d] -= np.round(frac[d])
+
     return frac @ cell
 
 
@@ -216,82 +262,187 @@ def minimum_image(rij_cart: np.ndarray, cell: np.ndarray, pbc: np.ndarray) -> np
 # Input
 # ---------------------------------------------------------------------
 
-def read_with_ase(path: str) -> Optional[Structure]:
+def read_with_ase(
+    path: str,
+) -> Optional[Structure]:
+
     try:
         from ase.io import read as ase_read
     except Exception:
         return None
 
     atoms = ase_read(path)
-    symbols = [canonical_symbol(s) for s in atoms.get_chemical_symbols()]
-    positions = np.asarray(atoms.get_positions(), float)
-    cell = np.asarray(atoms.cell.array, float)
-    pbc = np.asarray(atoms.pbc, dtype=bool)
 
+    symbols = [
+        canonical_symbol(s)
+        for s in atoms.get_chemical_symbols()
+    ]
+
+    positions = np.asarray(
+        atoms.get_positions(),
+        float,
+    )
+
+    cell = np.asarray(
+        atoms.cell.array,
+        float,
+    )
+
+    pbc = np.asarray(
+        atoms.pbc,
+        dtype=bool,
+    )
+
+    # Plain non-periodic XYZ files may not define a simulation cell.
     if abs(np.linalg.det(cell)) < 1e-14:
-        # Nonperiodic XYZ often has no cell.
-        span = np.ptp(positions, axis=0) if len(positions) else np.ones(3)
-        lengths = np.maximum(span + 10.0, 10.0)
+
+        span = (
+            np.ptp(positions, axis=0)
+            if len(positions)
+            else np.ones(3)
+        )
+
+        lengths = np.maximum(
+            span + 10.0,
+            10.0,
+        )
+
         cell = np.diag(lengths)
 
-    return Structure(symbols, positions, cell, pbc)
+    return Structure(
+        symbols=symbols,
+        positions=positions,
+        cell=cell,
+        pbc=pbc,
+    )
 
 
-def read_xyz_fallback(path: str) -> Structure:
+def read_xyz_fallback(
+    path: str,
+) -> Structure:
+
     """
-    Minimal XYZ/extended-XYZ fallback used if ASE is unavailable.
-
-    Extended XYZ cell parsing:
-        Lattice="a1 a2 a3 b1 b2 b3 c1 c2 c3"
-
-    Plain XYZ without a lattice is treated as nonperiodic unless --cell
-    is supplied on the command line.
+    Minimal XYZ/extXYZ reader used when ASE is unavailable.
     """
-    lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+
+    lines = Path(path).read_text(
+        encoding="utf-8",
+        errors="replace",
+    ).splitlines()
+
     if len(lines) < 2:
-        raise ValueError("XYZ file is incomplete.")
-    n = int(lines[0].strip().split()[0])
+        raise ValueError(
+            "XYZ file is incomplete."
+        )
+
+    n = int(
+        lines[0].strip().split()[0]
+    )
+
     comment = lines[1]
-    atom_lines = [ln for ln in lines[2:] if ln.strip()][:n]
+
+    atom_lines = [
+        ln
+        for ln in lines[2:]
+        if ln.strip()
+    ][:n]
+
     if len(atom_lines) != n:
-        raise ValueError(f"XYZ declares {n} atoms, found {len(atom_lines)}.")
+        raise ValueError(
+            f"XYZ declares {n} atoms, "
+            f"found {len(atom_lines)}."
+        )
 
     symbols: List[str] = []
     positions: List[List[float]] = []
+
     for ln in atom_lines:
+
         p = ln.split()
+
         if len(p) < 4:
-            raise ValueError(f"Invalid XYZ row: {ln}")
-        symbols.append(canonical_symbol(p[0]))
-        positions.append([float(p[1]), float(p[2]), float(p[3])])
+            raise ValueError(
+                f"Invalid XYZ row: {ln}"
+            )
+
+        symbols.append(
+            canonical_symbol(p[0])
+        )
+
+        positions.append(
+            [
+                float(p[1]),
+                float(p[2]),
+                float(p[3]),
+            ]
+        )
 
     cell = np.eye(3)
-    pbc = np.array([False, False, False], dtype=bool)
 
-    m = re.search(r'Lattice\s*=\s*"([^"]+)"', comment)
+    pbc = np.array(
+        [False, False, False],
+        dtype=bool,
+    )
+
+    # Extended XYZ lattice.
+    m = re.search(
+        r'Lattice\s*=\s*"([^"]+)"',
+        comment,
+    )
+
     if m:
-        vals = [float(x) for x in m.group(1).split()]
+
+        vals = [
+            float(x)
+            for x in m.group(1).split()
+        ]
+
         if len(vals) != 9:
-            raise ValueError("Extended XYZ Lattice must contain 9 values.")
-        cell = np.array(vals, float).reshape(3, 3)
-        pbc = np.array([True, True, True], dtype=bool)
+            raise ValueError(
+                "Extended XYZ Lattice must contain 9 values."
+            )
 
-    return Structure(symbols, np.asarray(positions, float), cell, pbc)
+        cell = np.array(
+            vals,
+            float,
+        ).reshape(3, 3)
+
+        pbc = np.array(
+            [True, True, True],
+            dtype=bool,
+        )
+
+    return Structure(
+        symbols=symbols,
+        positions=np.asarray(
+            positions,
+            float,
+        ),
+        cell=cell,
+        pbc=pbc,
+    )
 
 
-def load_structure(path: str) -> Structure:
-    s = read_with_ase(path)
-    if s is not None:
-        return s
+def load_structure(
+    path: str,
+) -> Structure:
+
+    structure = read_with_ase(path)
+
+    if structure is not None:
+        return structure
 
     ext = Path(path).suffix.lower()
+
     if ext in {".xyz", ".extxyz"}:
         return read_xyz_fallback(path)
 
     raise RuntimeError(
         "ASE is not installed and the input is not XYZ/extxyz.\n"
-        "Install ASE with:  pip install ase\n"
-        "ASE enables CIF, POSCAR/CONTCAR, LAMMPS, trajectory, and many other formats."
+        "Install ASE with:\n\n"
+        "    pip install ase\n\n"
+        "ASE enables CIF, POSCAR/CONTCAR, LAMMPS, "
+        "trajectory and many other formats."
     )
 
 
@@ -307,6 +458,7 @@ def build_neighbors_ase(
     central_species: Set[str],
     neighbor_species: Set[str],
 ) -> Optional[List[List[Neighbor]]]:
+
     try:
         from ase import Atoms
         from ase.neighborlist import neighbor_list
@@ -314,6 +466,7 @@ def build_neighbors_ase(
         return None
 
     symbols = structure.symbols
+
     atoms = Atoms(
         symbols=symbols,
         positions=structure.positions,
@@ -321,49 +474,139 @@ def build_neighbors_ase(
         pbc=pbc,
     )
 
-    if pair_cutoffs:
-        max_cut = max(pair_cutoffs.values())
-    elif cutoff is not None:
-        max_cut = float(cutoff)
-    else:
-        raise ValueError("Specify --cutoff or --pair-cutoffs.")
+    # --------------------------------------------------------------
+    # IMPORTANT:
+    # Determine the largest radius needed by the ASE candidate
+    # neighbor search from BOTH the uniform cutoff and any
+    # pair-specific cutoffs.
+    #
+    # Earlier versions used only max(pair_cutoffs.values()) when
+    # pair-specific cutoffs were supplied, which could miss pairs
+    # that should instead use a larger fallback --cutoff.
+    # --------------------------------------------------------------
 
-    i_idx, j_idx, shifts = neighbor_list("ijS", atoms, max_cut)
+    candidate_cutoffs = list(
+        pair_cutoffs.values()
+    )
 
-    # Build a set of directed candidate bonds.  ASE versions/formats can differ
-    # in whether both directions are returned, so we explicitly add the reverse
-    # image and de-duplicate.  This guarantees the directed local-sum convention.
+    if cutoff is not None:
+        candidate_cutoffs.append(
+            float(cutoff)
+        )
+
+    if not candidate_cutoffs:
+        raise ValueError(
+            "Specify --cutoff or --pair-cutoffs."
+        )
+
+    max_cut = max(candidate_cutoffs)
+
+    i_idx, j_idx, shifts = neighbor_list(
+        "ijS",
+        atoms,
+        max_cut,
+    )
+
+    # Explicitly construct a directed candidate set.
+    #
+    # Depending on ASE version and settings, the returned list may
+    # already contain both directions. We add the reverse ourselves
+    # and then de-duplicate, guaranteeing the directed convention.
+
     directed = set()
-    for i, j, S in zip(i_idx, j_idx, shifts):
+
+    for i, j, S in zip(
+        i_idx,
+        j_idx,
+        shifts,
+    ):
+
         i = int(i)
         j = int(j)
-        S = tuple(int(x) for x in np.asarray(S, int))
-        if i == j and S == (0, 0, 0):
-            continue
-        directed.add((i, j, S))
-        directed.add((j, i, tuple(-x for x in S)))
 
-    neigh: List[List[Neighbor]] = [[] for _ in symbols]
+        S_tuple = tuple(
+            int(x)
+            for x in np.asarray(S, int)
+        )
+
+        # Exclude only the zero-image self pair.
+        if (
+            i == j
+            and S_tuple == (0, 0, 0)
+        ):
+            continue
+
+        directed.add(
+            (i, j, S_tuple)
+        )
+
+        directed.add(
+            (
+                j,
+                i,
+                tuple(-x for x in S_tuple),
+            )
+        )
+
+    neigh: List[List[Neighbor]] = [
+        []
+        for _ in symbols
+    ]
+
     for i, j, S_tuple in sorted(directed):
-        si, sj = symbols[i], symbols[j]
-        if si not in central_species or sj not in neighbor_species:
+
+        si = symbols[i]
+        sj = symbols[j]
+
+        if si not in central_species:
             continue
 
-        key = canonical_pair(si, sj)
-        rc = pair_cutoffs.get(key, cutoff)
+        if sj not in neighbor_species:
+            continue
+
+        key = canonical_pair(
+            si,
+            sj,
+        )
+
+        # Pair-specific cutoff overrides the fallback cutoff.
+        rc = pair_cutoffs.get(
+            key,
+            cutoff,
+        )
+
+        # If neither exists, this pair type is excluded.
         if rc is None:
             continue
 
-        S = np.asarray(S_tuple, float)
-        # ASE shift vector S tells which image of j is the neighbor of i.
+        S = np.asarray(
+            S_tuple,
+            float,
+        )
+
+        # ASE's integer shift S specifies the periodic image of j.
         rij = (
             structure.positions[j]
             + S @ structure.cell
             - structure.positions[i]
         )
-        R = float(np.linalg.norm(rij))
-        if 1e-14 < R <= rc + 1e-12:
-            neigh[i].append((j, rij, R))
+
+        R = float(
+            np.linalg.norm(rij)
+        )
+
+        if (
+            1e-14
+            < R
+            <= rc + 1e-12
+        ):
+            neigh[i].append(
+                (
+                    j,
+                    rij,
+                    R,
+                )
+            )
 
     return neigh
 
@@ -376,40 +619,81 @@ def build_neighbors_fallback(
     central_species: Set[str],
     neighbor_species: Set[str],
 ) -> List[List[Neighbor]]:
+
     """
     O(N^2) fallback for small systems if ASE is unavailable.
     """
-    if cutoff is None and not pair_cutoffs:
-        raise ValueError("Specify --cutoff or --pair-cutoffs.")
 
-    N = len(structure.positions)
-    neigh: List[List[Neighbor]] = [[] for _ in range(N)]
+    if (
+        cutoff is None
+        and not pair_cutoffs
+    ):
+        raise ValueError(
+            "Specify --cutoff or --pair-cutoffs."
+        )
+
+    N = len(
+        structure.positions
+    )
+
+    neigh: List[List[Neighbor]] = [
+        []
+        for _ in range(N)
+    ]
 
     for i in range(N):
+
         si = structure.symbols[i]
+
         if si not in central_species:
             continue
 
         for j in range(N):
+
             if i == j:
                 continue
+
             sj = structure.symbols[j]
+
             if sj not in neighbor_species:
                 continue
 
-            key = canonical_pair(si, sj)
-            rc = pair_cutoffs.get(key, cutoff)
+            key = canonical_pair(
+                si,
+                sj,
+            )
+
+            rc = pair_cutoffs.get(
+                key,
+                cutoff,
+            )
+
             if rc is None:
                 continue
 
             rij = minimum_image(
-                structure.positions[j] - structure.positions[i],
+                structure.positions[j]
+                - structure.positions[i],
                 structure.cell,
                 pbc,
             )
-            R = float(np.linalg.norm(rij))
-            if 1e-14 < R <= rc + 1e-12:
-                neigh[i].append((j, rij, R))
+
+            R = float(
+                np.linalg.norm(rij)
+            )
+
+            if (
+                1e-14
+                < R
+                <= rc + 1e-12
+            ):
+                neigh[i].append(
+                    (
+                        j,
+                        rij,
+                        R,
+                    )
+                )
 
     return neigh
 
@@ -422,23 +706,37 @@ def build_neighbors(
     central_species: Set[str],
     neighbor_species: Set[str],
 ) -> List[List[Neighbor]]:
+
     neigh = build_neighbors_ase(
-        structure, pbc, cutoff, pair_cutoffs, central_species, neighbor_species
+        structure=structure,
+        pbc=pbc,
+        cutoff=cutoff,
+        pair_cutoffs=pair_cutoffs,
+        central_species=central_species,
+        neighbor_species=neighbor_species,
     )
+
     if neigh is not None:
         return neigh
 
     print(
-        "WARNING: ASE neighbor list unavailable; using O(N^2) fallback.",
+        "WARNING: ASE neighbor list unavailable; "
+        "using O(N^2) fallback.",
         file=sys.stderr,
     )
+
     return build_neighbors_fallback(
-        structure, pbc, cutoff, pair_cutoffs, central_species, neighbor_species
+        structure=structure,
+        pbc=pbc,
+        cutoff=cutoff,
+        pair_cutoffs=pair_cutoffs,
+        central_species=central_species,
+        neighbor_species=neighbor_species,
     )
 
 
 # ---------------------------------------------------------------------
-# F_IS
+# F_IS calculation
 # ---------------------------------------------------------------------
 
 def pair_stiffness_value(
@@ -446,7 +744,13 @@ def pair_stiffness_value(
     sj: str,
     pair_stiffness: Dict[Tuple[str, str], float],
 ) -> float:
-    return float(pair_stiffness.get(canonical_pair(si, sj), 1.0))
+
+    return float(
+        pair_stiffness.get(
+            canonical_pair(si, sj),
+            1.0,
+        )
+    )
 
 
 def compute_channel(
@@ -457,54 +761,130 @@ def compute_channel(
     weight_mode: str,
     pair_stiffness: Dict[Tuple[str, str], float],
 ) -> Dict[str, np.ndarray | float]:
-    comp = {"x": 0, "y": 1, "z": 2}
-    mu, nu = comp[channel[0]], comp[channel[1]]
 
-    N = len(structure.positions)
-    Xi = np.zeros((N, 3), float)
-    denom = np.zeros(N, float)
+    comp = {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+    }
+
+    mu = comp[channel[0]]
+    nu = comp[channel[1]]
+
+    N = len(
+        structure.positions
+    )
+
+    Xi = np.zeros(
+        (N, 3),
+        float,
+    )
+
+    denominator = np.zeros(
+        N,
+        float,
+    )
 
     for i in range(N):
+
         if not central_mask[i]:
             continue
 
         si = structure.symbols[i]
+
         for j, rij, R in neighbors[i]:
+
             n = rij / R
-            orientation = n[mu] * n[nu]
+
+            orientation = (
+                n[mu] * n[nu]
+            )
 
             if weight_mode == "direction":
+
                 w = 1.0
+
             elif weight_mode == "distance":
+
                 w = R
+
             elif weight_mode == "stiffness-distance":
+
                 kappa = pair_stiffness_value(
-                    si, structure.symbols[j], pair_stiffness
+                    si,
+                    structure.symbols[j],
+                    pair_stiffness,
                 )
+
                 w = kappa * R
+
             else:
-                raise ValueError(f"Unknown weight mode: {weight_mode}")
 
-            contribution = w * orientation
-            Xi[i] += contribution * n
-            denom[i] += contribution * contribution
+                raise ValueError(
+                    f"Unknown weight mode: {weight_mode}"
+                )
 
-    numerator = np.einsum("ij,ij->i", Xi, Xi)
-    valid = central_mask & (denom > 0)
+            contribution = (
+                w * orientation
+            )
 
-    fis = np.full(N, np.nan)
-    softness = np.full(N, np.nan)
-    fis[valid] = 1.0 - numerator[valid] / denom[valid]
-    softness[valid] = numerator[valid] / denom[valid]
+            Xi[i] += (
+                contribution * n
+            )
+
+            denominator[i] += (
+                contribution
+                * contribution
+            )
+
+    numerator = np.einsum(
+        "ij,ij->i",
+        Xi,
+        Xi,
+    )
+
+    valid = (
+        central_mask
+        & (denominator > 0)
+    )
+
+    fis = np.full(
+        N,
+        np.nan,
+    )
+
+    softness = np.full(
+        N,
+        np.nan,
+    )
+
+    fis[valid] = (
+        1.0
+        - numerator[valid]
+        / denominator[valid]
+    )
+
+    softness[valid] = (
+        numerator[valid]
+        / denominator[valid]
+    )
 
     global_fis = float("nan")
+
     if np.any(valid):
-        global_fis = 1.0 - float(numerator[valid].sum() / denom[valid].sum())
+
+        global_fis = (
+            1.0
+            - float(
+                numerator[valid].sum()
+                / denominator[valid].sum()
+            )
+        )
 
     return {
         "Xi": Xi,
         "numerator": numerator,
-        "denominator": denom,
+        "denominator": denominator,
         "valid": valid,
         "FIS": fis,
         "softness": softness,
@@ -513,22 +893,66 @@ def compute_channel(
 
 
 def aggregate_channels(
-    results: Dict[str, Dict[str, np.ndarray | float]],
+    results: Dict[
+        str,
+        Dict[str, np.ndarray | float],
+    ],
     central_mask: np.ndarray,
 ) -> Dict[str, np.ndarray | float]:
-    channels = list(results)
-    numerator = sum(np.asarray(results[c]["numerator"]) for c in channels)
-    denominator = sum(np.asarray(results[c]["denominator"]) for c in channels)
-    valid = central_mask & (denominator > 0)
 
-    fis = np.full(len(central_mask), np.nan)
-    softness = np.full(len(central_mask), np.nan)
-    fis[valid] = 1.0 - numerator[valid] / denominator[valid]
-    softness[valid] = numerator[valid] / denominator[valid]
+    channels = list(results)
+
+    numerator = sum(
+        np.asarray(
+            results[c]["numerator"]
+        )
+        for c in channels
+    )
+
+    denominator = sum(
+        np.asarray(
+            results[c]["denominator"]
+        )
+        for c in channels
+    )
+
+    valid = (
+        central_mask
+        & (denominator > 0)
+    )
+
+    fis = np.full(
+        len(central_mask),
+        np.nan,
+    )
+
+    softness = np.full(
+        len(central_mask),
+        np.nan,
+    )
+
+    fis[valid] = (
+        1.0
+        - numerator[valid]
+        / denominator[valid]
+    )
+
+    softness[valid] = (
+        numerator[valid]
+        / denominator[valid]
+    )
 
     global_fis = float("nan")
+
     if np.any(valid):
-        global_fis = 1.0 - float(numerator[valid].sum() / denominator[valid].sum())
+
+        global_fis = (
+            1.0
+            - float(
+                numerator[valid].sum()
+                / denominator[valid].sum()
+            )
+        )
 
     return {
         "numerator": numerator,
@@ -540,20 +964,53 @@ def aggregate_channels(
     }
 
 
-def percentile_ranks(values: np.ndarray, valid: np.ndarray) -> np.ndarray:
+def percentile_ranks(
+    values: np.ndarray,
+    valid: np.ndarray,
+) -> np.ndarray:
+
     """
-    Percentile rank in [0,1]; high means larger softness proxy.
+    Percentile rank in [0,1].
+
+    Larger rank means larger local affine-force imbalance.
     """
-    out = np.full(len(values), np.nan)
-    idx = np.where(valid & np.isfinite(values))[0]
+
+    out = np.full(
+        len(values),
+        np.nan,
+    )
+
+    idx = np.where(
+        valid
+        & np.isfinite(values)
+    )[0]
+
     if len(idx) == 0:
         return out
-    order = idx[np.argsort(values[idx], kind="mergesort")]
+
+    order = idx[
+        np.argsort(
+            values[idx],
+            kind="mergesort",
+        )
+    ]
+
     if len(order) == 1:
+
         out[order] = 0.5
+
         return out
-    ranks = np.arange(len(order), dtype=float) / (len(order) - 1)
+
+    ranks = (
+        np.arange(
+            len(order),
+            dtype=float,
+        )
+        / (len(order) - 1)
+    )
+
     out[order] = ranks
+
     return out
 
 
@@ -565,27 +1022,49 @@ def write_csv(
     path: str,
     structure: Structure,
     neighbors: List[List[Neighbor]],
-    channel_results: Dict[str, Dict[str, np.ndarray | float]],
-    aggregate: Dict[str, np.ndarray | float],
+    channel_results: Dict[
+        str,
+        Dict[str, np.ndarray | float],
+    ],
+    aggregate: Dict[
+        str,
+        np.ndarray | float,
+    ],
     central_mask: np.ndarray,
 ) -> None:
-    channels = list(channel_results)
+
+    channels = list(
+        channel_results
+    )
+
     soft_pct = percentile_ranks(
-        np.asarray(aggregate["softness"]),
-        np.asarray(aggregate["valid"]),
+        np.asarray(
+            aggregate["softness"]
+        ),
+        np.asarray(
+            aggregate["valid"]
+        ),
     )
 
     headers = [
-        "atom_index", "species", "x", "y", "z",
-        "is_central", "coordination",
+        "atom_index",
+        "species",
+        "x",
+        "y",
+        "z",
+        "is_central",
+        "coordination",
     ]
+
     for c in channels:
+
         headers += [
             f"FIS_{c}",
             f"softness_{c}",
             f"numerator_{c}",
             f"denominator_{c}",
         ]
+
     headers += [
         "FIS_aggregate",
         "softness_aggregate",
@@ -594,65 +1073,191 @@ def write_csv(
         "denominator_aggregate",
     ]
 
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=headers)
+    with open(
+        path,
+        "w",
+        newline="",
+        encoding="utf-8",
+    ) as fh:
+
+        writer = csv.DictWriter(
+            fh,
+            fieldnames=headers,
+        )
+
         writer.writeheader()
 
-        for i, (sym, pos) in enumerate(zip(structure.symbols, structure.positions)):
+        for i, (sym, pos) in enumerate(
+            zip(
+                structure.symbols,
+                structure.positions,
+            )
+        ):
+
             row = {
                 "atom_index": i,
                 "species": sym,
                 "x": pos[0],
                 "y": pos[1],
                 "z": pos[2],
-                "is_central": bool(central_mask[i]),
-                "coordination": len(neighbors[i]),
+                "is_central": bool(
+                    central_mask[i]
+                ),
+                "coordination": len(
+                    neighbors[i]
+                ),
             }
-            for c in channels:
-                r = channel_results[c]
-                row[f"FIS_{c}"] = np.asarray(r["FIS"])[i]
-                row[f"softness_{c}"] = np.asarray(r["softness"])[i]
-                row[f"numerator_{c}"] = np.asarray(r["numerator"])[i]
-                row[f"denominator_{c}"] = np.asarray(r["denominator"])[i]
 
-            row["FIS_aggregate"] = np.asarray(aggregate["FIS"])[i]
-            row["softness_aggregate"] = np.asarray(aggregate["softness"])[i]
-            row["softness_percentile"] = soft_pct[i]
-            row["numerator_aggregate"] = np.asarray(aggregate["numerator"])[i]
-            row["denominator_aggregate"] = np.asarray(aggregate["denominator"])[i]
+            for c in channels:
+
+                result = channel_results[c]
+
+                row[f"FIS_{c}"] = (
+                    np.asarray(
+                        result["FIS"]
+                    )[i]
+                )
+
+                row[f"softness_{c}"] = (
+                    np.asarray(
+                        result["softness"]
+                    )[i]
+                )
+
+                row[f"numerator_{c}"] = (
+                    np.asarray(
+                        result["numerator"]
+                    )[i]
+                )
+
+                row[f"denominator_{c}"] = (
+                    np.asarray(
+                        result["denominator"]
+                    )[i]
+                )
+
+            row["FIS_aggregate"] = (
+                np.asarray(
+                    aggregate["FIS"]
+                )[i]
+            )
+
+            row["softness_aggregate"] = (
+                np.asarray(
+                    aggregate["softness"]
+                )[i]
+            )
+
+            row["softness_percentile"] = (
+                soft_pct[i]
+            )
+
+            row["numerator_aggregate"] = (
+                np.asarray(
+                    aggregate["numerator"]
+                )[i]
+            )
+
+            row["denominator_aggregate"] = (
+                np.asarray(
+                    aggregate["denominator"]
+                )[i]
+            )
+
             writer.writerow(row)
 
 
 def write_extxyz(
     path: str,
     structure: Structure,
-    aggregate: Dict[str, np.ndarray | float],
+    aggregate: Dict[
+        str,
+        np.ndarray | float,
+    ],
 ) -> None:
-    fis = np.asarray(aggregate["FIS"])
-    softness = np.asarray(aggregate["softness"])
-    valid = np.asarray(aggregate["valid"])
-    pct = percentile_ranks(softness, valid)
 
-    flat = " ".join(f"{x:.12g}" for x in structure.cell.reshape(-1))
-    pbc_txt = " ".join("T" if x else "F" for x in structure.pbc)
+    fis = np.asarray(
+        aggregate["FIS"]
+    )
 
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(f"{len(structure.positions)}\n")
+    softness = np.asarray(
+        aggregate["softness"]
+    )
+
+    valid = np.asarray(
+        aggregate["valid"]
+    )
+
+    pct = percentile_ranks(
+        softness,
+        valid,
+    )
+
+    flat = " ".join(
+        f"{x:.12g}"
+        for x in structure.cell.reshape(-1)
+    )
+
+    pbc_txt = " ".join(
+        "T" if x else "F"
+        for x in structure.pbc
+    )
+
+    with open(
+        path,
+        "w",
+        encoding="utf-8",
+    ) as fh:
+
+        fh.write(
+            f"{len(structure.positions)}\n"
+        )
+
         fh.write(
             f'Lattice="{flat}" '
-            'Properties=species:S:1:pos:R:3:FIS:R:1:softness:R:1:softness_percentile:R:1 '
+            "Properties="
+            "species:S:1:"
+            "pos:R:3:"
+            "FIS:R:1:"
+            "softness:R:1:"
+            "softness_percentile:R:1 "
             f'pbc="{pbc_txt}"\n'
         )
 
         for sym, pos, f, s, p in zip(
-            structure.symbols, structure.positions, fis, softness, pct
+            structure.symbols,
+            structure.positions,
+            fis,
+            softness,
+            pct,
         ):
-            ftxt = "nan" if not np.isfinite(f) else f"{f:.12g}"
-            stxt = "nan" if not np.isfinite(s) else f"{s:.12g}"
-            ptxt = "nan" if not np.isfinite(p) else f"{p:.12g}"
+
+            ftxt = (
+                "nan"
+                if not np.isfinite(f)
+                else f"{f:.12g}"
+            )
+
+            stxt = (
+                "nan"
+                if not np.isfinite(s)
+                else f"{s:.12g}"
+            )
+
+            ptxt = (
+                "nan"
+                if not np.isfinite(p)
+                else f"{p:.12g}"
+            )
+
             fh.write(
-                f"{sym} {pos[0]:.12g} {pos[1]:.12g} {pos[2]:.12g} "
-                f"{ftxt} {stxt} {ptxt}\n"
+                f"{sym} "
+                f"{pos[0]:.12g} "
+                f"{pos[1]:.12g} "
+                f"{pos[2]:.12g} "
+                f"{ftxt} "
+                f"{stxt} "
+                f"{ptxt}\n"
             )
 
 
@@ -662,15 +1267,38 @@ def write_summary(
     central_species: Set[str],
     neighbor_species: Set[str],
     channels: Sequence[str],
-    channel_results: Dict[str, Dict[str, np.ndarray | float]],
-    aggregate: Dict[str, np.ndarray | float],
+    channel_results: Dict[
+        str,
+        Dict[str, np.ndarray | float],
+    ],
+    aggregate: Dict[
+        str,
+        np.ndarray | float,
+    ],
     neighbors: List[List[Neighbor]],
     weight_mode: str,
     cutoff: Optional[float],
-    pair_cutoffs: Dict[Tuple[str, str], float],
+    pair_cutoffs: Dict[
+        Tuple[str, str],
+        float,
+    ],
 ) -> None:
-    central_mask = np.array([s in central_species for s in structure.symbols], bool)
-    coord = np.array([len(n) for n in neighbors], int)
+
+    central_mask = np.array(
+        [
+            s in central_species
+            for s in structure.symbols
+        ],
+        dtype=bool,
+    )
+
+    coordination = np.array(
+        [
+            len(n)
+            for n in neighbors
+        ],
+        dtype=int,
+    )
 
     lines = [
         "F_IS atomistic analysis",
@@ -683,65 +1311,166 @@ def write_summary(
         f"uniform cutoff: {cutoff}",
         "pair cutoffs:",
     ]
-    for (a, b), rc in sorted(pair_cutoffs.items()):
-        lines.append(f"  {a}-{b}: {rc:.8g}")
+
+    for (a, b), rc in sorted(
+        pair_cutoffs.items()
+    ):
+
+        lines.append(
+            f"  {a}-{b}: {rc:.8g}"
+        )
 
     if np.any(central_mask):
+
         lines += [
             "",
-            f"mean coordination (central atoms): {np.mean(coord[central_mask]):.8g}",
-            f"median coordination (central atoms): {np.median(coord[central_mask]):.8g}",
+            (
+                "mean coordination "
+                "(central atoms): "
+                f"{np.mean(coordination[central_mask]):.8g}"
+            ),
+            (
+                "median coordination "
+                "(central atoms): "
+                f"{np.median(coordination[central_mask]):.8g}"
+            ),
         ]
 
     lines.append("")
-    for c in channels:
-        lines.append(f"global F_IS_{c}: {channel_results[c]['global_FIS']:.12g}")
-    lines.append(f"global F_IS_aggregate: {aggregate['global_FIS']:.12g}")
 
-    vals = np.asarray(aggregate["FIS"])
-    valid = np.asarray(aggregate["valid"])
-    finite = vals[valid & np.isfinite(vals)]
+    for c in channels:
+
+        lines.append(
+            f"global F_IS_{c}: "
+            f"{channel_results[c]['global_FIS']:.12g}"
+        )
+
+    lines.append(
+        "global F_IS_aggregate: "
+        f"{aggregate['global_FIS']:.12g}"
+    )
+
+    vals = np.asarray(
+        aggregate["FIS"]
+    )
+
+    valid = np.asarray(
+        aggregate["valid"]
+    )
+
+    finite = vals[
+        valid
+        & np.isfinite(vals)
+    ]
+
     if len(finite):
+
         lines += [
-            f"mean local F_IS_aggregate: {np.mean(finite):.12g}",
-            f"median local F_IS_aggregate: {np.median(finite):.12g}",
-            f"std local F_IS_aggregate: {np.std(finite):.12g}",
-            f"fraction F_IS_aggregate < 0: {np.mean(finite < 0):.8g}",
+            (
+                "mean local F_IS_aggregate: "
+                f"{np.mean(finite):.12g}"
+            ),
+            (
+                "median local F_IS_aggregate: "
+                f"{np.median(finite):.12g}"
+            ),
+            (
+                "std local F_IS_aggregate: "
+                f"{np.std(finite):.12g}"
+            ),
+            (
+                "fraction F_IS_aggregate < 0: "
+                f"{np.mean(finite < 0):.8g}"
+            ),
         ]
 
     lines += [
         "",
         "Interpretation note:",
-        "  softness_aggregate = 1 - FIS_aggregate = numerator/denominator.",
-        "  Larger softness_aggregate means stronger local affine-force imbalance.",
-        "  This is a structural proxy, not a direct eigenmode/plasticity measurement.",
+        (
+            "  softness_aggregate = "
+            "1 - FIS_aggregate = "
+            "numerator/denominator."
+        ),
+        (
+            "  Larger softness_aggregate means "
+            "stronger local affine-force imbalance."
+        ),
+        (
+            "  This is a structural proxy, "
+            "not a direct eigenmode/plasticity measurement."
+        ),
     ]
 
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    Path(path).write_text(
+        "\n".join(lines) + "\n",
+        encoding="utf-8",
+    )
 
 
 def make_plot(
     path: str,
-    aggregate: Dict[str, np.ndarray | float],
+    aggregate: Dict[
+        str,
+        np.ndarray | float,
+    ],
 ) -> None:
+
     try:
         import matplotlib.pyplot as plt
+
     except Exception as exc:
+
         raise RuntimeError(
-            "matplotlib is required for --plot. Install with: pip install matplotlib"
+            "matplotlib is required for --plot. "
+            "Install with:\n\n"
+            "    pip install matplotlib"
         ) from exc
 
-    fis = np.asarray(aggregate["FIS"])
-    valid = np.asarray(aggregate["valid"])
-    values = fis[valid & np.isfinite(fis)]
+    fis = np.asarray(
+        aggregate["FIS"]
+    )
 
-    plt.figure(figsize=(7.5, 5.5))
-    plt.hist(values, bins=80, density=True, histtype="step", linewidth=2)
-    plt.xlabel(r"$F_{\mathrm{IS},i}$")
-    plt.ylabel("Probability density")
-    plt.title(r"Distribution of local $F_{\mathrm{IS},i}$")
+    valid = np.asarray(
+        aggregate["valid"]
+    )
+
+    values = fis[
+        valid
+        & np.isfinite(fis)
+    ]
+
+    plt.figure(
+        figsize=(7.5, 5.5)
+    )
+
+    plt.hist(
+        values,
+        bins=80,
+        density=True,
+        histtype="step",
+        linewidth=2,
+    )
+
+    plt.xlabel(
+        r"$F_{\mathrm{IS},i}$"
+    )
+
+    plt.ylabel(
+        "Probability density"
+    )
+
+    plt.title(
+        r"Distribution of local $F_{\mathrm{IS},i}$"
+    )
+
     plt.tight_layout()
-    plt.savefig(path, dpi=250)
+
+    plt.savefig(
+        path,
+        dpi=250,
+    )
+
     plt.close()
 
 
@@ -749,206 +1478,527 @@ def make_plot(
 # Self tests
 # ---------------------------------------------------------------------
 
-def synthetic_structure(points: np.ndarray) -> Tuple[Structure, List[List[Neighbor]], np.ndarray]:
+def synthetic_structure(
+    points: np.ndarray,
+) -> Tuple[
+    Structure,
+    List[List[Neighbor]],
+    np.ndarray,
+]:
+
     """
-    Central atom at origin, neighbors at supplied unit vectors.
-    No PBC; explicit star graph centered on atom 0.
+    Central atom at the origin and supplied neighbor directions.
+
+    This produces an explicit star graph for analytic tests.
     """
-    points = np.asarray(points, float)
-    positions = np.vstack([np.zeros(3), points])
-    symbols = ["X"] * len(positions)
-    s = Structure(
+
+    points = np.asarray(
+        points,
+        float,
+    )
+
+    positions = np.vstack(
+        [
+            np.zeros(3),
+            points,
+        ]
+    )
+
+    symbols = [
+        "X"
+        for _ in positions
+    ]
+
+    structure = Structure(
         symbols=symbols,
         positions=positions,
-        cell=np.diag([20.0, 20.0, 20.0]),
-        pbc=np.array([False, False, False]),
+        cell=np.diag(
+            [20.0, 20.0, 20.0]
+        ),
+        pbc=np.array(
+            [False, False, False],
+            dtype=bool,
+        ),
     )
-    neigh: List[List[Neighbor]] = [[] for _ in positions]
-    for j in range(1, len(positions)):
-        rij = positions[j] - positions[0]
-        R = float(np.linalg.norm(rij))
-        neigh[0].append((j, rij, R))
-    mask = np.zeros(len(positions), bool)
+
+    neigh: List[List[Neighbor]] = [
+        []
+        for _ in positions
+    ]
+
+    for j in range(
+        1,
+        len(positions),
+    ):
+
+        rij = (
+            positions[j]
+            - positions[0]
+        )
+
+        R = float(
+            np.linalg.norm(rij)
+        )
+
+        neigh[0].append(
+            (
+                j,
+                rij,
+                R,
+            )
+        )
+
+    mask = np.zeros(
+        len(positions),
+        dtype=bool,
+    )
+
     mask[0] = True
-    return s, neigh, mask
+
+    return (
+        structure,
+        neigh,
+        mask,
+    )
 
 
 def run_self_test() -> int:
-    # Four inversion-related pairs in generic directions.
-    base = np.array([
-        [1.0, 1.0, 1.0],
-        [1.0, -2.0, 1.5],
-        [2.0, 1.0, -1.0],
-        [1.0, 0.5, -2.0],
-    ])
-    base /= np.linalg.norm(base, axis=1)[:, None]
-    inv_points = np.vstack([base, -base])
 
-    s, neigh, mask = synthetic_structure(inv_points)
-    print("Self-test A: inversion-paired shell (expected F_IS = 1)")
-    for c in ("xy", "xz", "yz"):
-        r = compute_channel(s, neigh, mask, c, "direction", {})
-        value = float(np.asarray(r["FIS"])[0])
-        print(f"  {c}: {value:.12g}")
-        if not np.isclose(value, 1.0, atol=1e-12):
-            print("FAILED", file=sys.stderr)
+    # --------------------------------------------------------------
+    # Test A: exact inversion-related pairs
+    # --------------------------------------------------------------
+
+    base = np.array(
+        [
+            [1.0, 1.0, 1.0],
+            [1.0, -2.0, 1.5],
+            [2.0, 1.0, -1.0],
+            [1.0, 0.5, -2.0],
+        ]
+    )
+
+    base /= np.linalg.norm(
+        base,
+        axis=1,
+    )[:, None]
+
+    inversion_points = np.vstack(
+        [
+            base,
+            -base,
+        ]
+    )
+
+    (
+        structure,
+        neigh,
+        mask,
+    ) = synthetic_structure(
+        inversion_points
+    )
+
+    print(
+        "Self-test A: "
+        "inversion-paired shell "
+        "(expected F_IS = 1)"
+    )
+
+    for channel in (
+        "xy",
+        "xz",
+        "yz",
+    ):
+
+        result = compute_channel(
+            structure=structure,
+            neighbors=neigh,
+            central_mask=mask,
+            channel=channel,
+            weight_mode="direction",
+            pair_stiffness={},
+        )
+
+        value = float(
+            np.asarray(
+                result["FIS"]
+            )[0]
+        )
+
+        print(
+            f"  {channel}: "
+            f"{value:.12g}"
+        )
+
+        if not np.isclose(
+            value,
+            1.0,
+            atol=1e-12,
+        ):
+
+            print(
+                "FAILED",
+                file=sys.stderr,
+            )
+
             return 1
 
-    # Regular tetrahedron.
-    tetra = np.array([
-        [1, 1, 1],
-        [1, -1, -1],
-        [-1, 1, -1],
-        [-1, -1, 1],
-    ], float) / math.sqrt(3.0)
+    # --------------------------------------------------------------
+    # Test B: regular tetrahedron
+    # --------------------------------------------------------------
 
-    s, neigh, mask = synthetic_structure(tetra)
-    print("Self-test B: regular tetrahedron (expected F_IS = -1/3)")
-    for c in ("xy", "xz", "yz"):
-        r = compute_channel(s, neigh, mask, c, "direction", {})
-        value = float(np.asarray(r["FIS"])[0])
-        print(f"  {c}: {value:.12g}")
-        if not np.isclose(value, -1.0 / 3.0, atol=1e-12):
-            print("FAILED", file=sys.stderr)
+    tetrahedron = (
+        np.array(
+            [
+                [1, 1, 1],
+                [1, -1, -1],
+                [-1, 1, -1],
+                [-1, -1, 1],
+            ],
+            dtype=float,
+        )
+        / math.sqrt(3.0)
+    )
+
+    (
+        structure,
+        neigh,
+        mask,
+    ) = synthetic_structure(
+        tetrahedron
+    )
+
+    print(
+        "Self-test B: "
+        "regular tetrahedron "
+        "(expected F_IS = -1/3)"
+    )
+
+    for channel in (
+        "xy",
+        "xz",
+        "yz",
+    ):
+
+        result = compute_channel(
+            structure=structure,
+            neighbors=neigh,
+            central_mask=mask,
+            channel=channel,
+            weight_mode="direction",
+            pair_stiffness={},
+        )
+
+        value = float(
+            np.asarray(
+                result["FIS"]
+            )[0]
+        )
+
+        print(
+            f"  {channel}: "
+            f"{value:.12g}"
+        )
+
+        if not np.isclose(
+            value,
+            -1.0 / 3.0,
+            atol=1e-12,
+        ):
+
+            print(
+                "FAILED",
+                file=sys.stderr,
+            )
+
             return 1
 
-    print("All self-tests passed.")
+    print(
+        "All self-tests passed."
+    )
+
     return 0
 
 
 # ---------------------------------------------------------------------
-# CLI
+# Command-line interface
 # ---------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+
+    parser = argparse.ArgumentParser(
         description=(
-            "Compute local and global inversion-symmetry F_IS for atomistic structures."
+            "Compute local and global inversion-symmetry "
+            "F_IS for atomistic structures."
         )
     )
-    p.add_argument(
+
+    parser.add_argument(
         "input",
         nargs="?",
-        help="Structure file. ASE is recommended for CIF/POSCAR/LAMMPS/etc.",
+        help=(
+            "Structure file. ASE is recommended "
+            "for CIF/POSCAR/LAMMPS/etc."
+        ),
     )
-    p.add_argument("--self-test", action="store_true", help="Run analytic sanity checks.")
 
-    p.add_argument(
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Run analytic sanity checks.",
+    )
+
+    parser.add_argument(
         "--cutoff",
         type=float,
         default=None,
-        help="Uniform pair cutoff in the input structure's length units.",
+        help=(
+            "Uniform pair cutoff in the input "
+            "structure's length units."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--pair-cutoffs",
         default=None,
-        help='JSON pair cutoffs, e.g. \'{"Si-O":2.2,"O-O":3.0}\'. '
-             "Pairs not listed use --cutoff if supplied; otherwise they are excluded.",
+        help=(
+            'JSON pair cutoffs, e.g. '
+            '\'{"Si-O":2.2,"O-O":3.0}\'. '
+            "Pairs not listed use --cutoff if supplied; "
+            "otherwise they are excluded."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--pair-stiffness",
         default=None,
-        help='Optional JSON relative stiffnesses, e.g. \'{"Si-O":1.0,"O-O":0.5}\'.',
+        help=(
+            'Optional JSON relative stiffnesses, e.g. '
+            '\'{"Si-O":1.0,"O-O":0.5}\'.'
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--weight",
-        choices=["direction", "distance", "stiffness-distance"],
+        choices=[
+            "direction",
+            "distance",
+            "stiffness-distance",
+        ],
         default="distance",
         help=(
             "Bond weight in affine-force contribution. "
-            "direction=1; distance=Rij; stiffness-distance=kappa_ij*Rij."
+            "direction=1; "
+            "distance=Rij; "
+            "stiffness-distance=kappa_ij*Rij."
         ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--central",
         default=None,
-        help="Comma-separated central species. Default: all species.",
+        help=(
+            "Comma-separated central species. "
+            "Default: all species."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--neighbors",
         default=None,
-        help="Comma-separated allowed neighbor species. Default: all species.",
+        help=(
+            "Comma-separated allowed neighbor species. "
+            "Default: all species."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--pbc",
         default=None,
-        help="Override PBC: xyz, xy, xz, yz, x, y, z, or none.",
+        help=(
+            "Override periodic boundary conditions: "
+            "xyz, xy, xz, yz, x, y, z, or none."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--cell",
         nargs="+",
         type=float,
         default=None,
         help=(
-            "Override cell for plain XYZ: 3 orthorhombic lengths or "
+            "Override cell for plain XYZ: "
+            "3 orthorhombic lengths or "
             "9 row-major lattice-vector entries."
         ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--channels",
         default=None,
-        help="Comma-separated shear channels. Default 3D: xy,xz,yz.",
+        help=(
+            "Comma-separated shear channels. "
+            "Default 3D: xy,xz,yz."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--dim",
         type=int,
         choices=[2, 3],
         default=3,
-        help="Dimensionality used only to choose default channels.",
+        help=(
+            "Dimensionality used only to choose "
+            "the default channels."
+        ),
     )
-    p.add_argument(
+
+    parser.add_argument(
         "--output",
         default="fis_results",
-        help="Output prefix.",
+        help="Output-file prefix.",
     )
-    p.add_argument("--plot", action="store_true", help="Write histogram PNG.")
 
-    return p
+    parser.add_argument(
+        "--plot",
+        action="store_true",
+        help="Write histogram PNG.",
+    )
+
+    return parser
 
 
 def main() -> int:
+
     args = build_parser().parse_args()
+
+    # --------------------------------------------------------------
+    # Built-in validation
+    # --------------------------------------------------------------
 
     if args.self_test:
         return run_self_test()
 
     if not args.input:
-        print("ERROR: provide an input structure or use --self-test.", file=sys.stderr)
+
+        print(
+            "ERROR: provide an input structure "
+            "or use --self-test.",
+            file=sys.stderr,
+        )
+
         return 2
 
-    structure = load_structure(args.input)
+    # --------------------------------------------------------------
+    # Read structure
+    # --------------------------------------------------------------
 
+    structure = load_structure(
+        args.input
+    )
+
+    # Optional cell override.
     if args.cell is not None:
-        if len(args.cell) == 3:
-            structure.cell = np.diag(np.asarray(args.cell, float))
-        elif len(args.cell) == 9:
-            structure.cell = np.asarray(args.cell, float).reshape(3, 3)
-        else:
-            raise ValueError("--cell requires either 3 or 9 numbers.")
 
-    pbc = parse_pbc(args.pbc) if args.pbc is not None else structure.pbc.copy()
+        if len(args.cell) == 3:
+
+            structure.cell = np.diag(
+                np.asarray(
+                    args.cell,
+                    float,
+                )
+            )
+
+        elif len(args.cell) == 9:
+
+            structure.cell = np.asarray(
+                args.cell,
+                float,
+            ).reshape(3, 3)
+
+        else:
+
+            raise ValueError(
+                "--cell requires either "
+                "3 or 9 numbers."
+            )
+
+    # Optional PBC override.
+    pbc = (
+        parse_pbc(args.pbc)
+        if args.pbc is not None
+        else structure.pbc.copy()
+    )
+
     structure.pbc = pbc
 
-    if np.any(pbc) and abs(np.linalg.det(structure.cell)) < 1e-14:
-        raise ValueError("Periodic analysis requires a non-singular simulation cell.")
+    if (
+        np.any(pbc)
+        and abs(
+            np.linalg.det(
+                structure.cell
+            )
+        )
+        < 1e-14
+    ):
 
-    pair_cutoffs = parse_pair_dict(args.pair_cutoffs)
-    pair_stiffness = parse_pair_dict(args.pair_stiffness)
-
-    if args.cutoff is None and not pair_cutoffs:
         raise ValueError(
-            "Neighbor definition is deliberately explicit for reproducibility.\n"
+            "Periodic analysis requires "
+            "a non-singular simulation cell."
+        )
+
+    # --------------------------------------------------------------
+    # Parse neighbor definitions
+    # --------------------------------------------------------------
+
+    pair_cutoffs = parse_pair_dict(
+        args.pair_cutoffs
+    )
+
+    pair_stiffness = parse_pair_dict(
+        args.pair_stiffness
+    )
+
+    if (
+        args.cutoff is None
+        and not pair_cutoffs
+    ):
+
+        raise ValueError(
+            "Neighbor definition is deliberately explicit "
+            "for reproducibility.\n"
             "Specify --cutoff or --pair-cutoffs."
         )
 
-    all_species = set(structure.symbols)
-    central_species = parse_species(args.central) or all_species
-    neighbor_species = parse_species(args.neighbors) or all_species
-    channels = parse_channels(args.channels, args.dim)
+    all_species = set(
+        structure.symbols
+    )
+
+    central_species = (
+        parse_species(args.central)
+        or all_species
+    )
+
+    neighbor_species = (
+        parse_species(args.neighbors)
+        or all_species
+    )
+
+    channels = parse_channels(
+        args.channels,
+        args.dim,
+    )
 
     central_mask = np.array(
-        [s in central_species for s in structure.symbols], dtype=bool
+        [
+            s in central_species
+            for s in structure.symbols
+        ],
+        dtype=bool,
     )
+
+    # --------------------------------------------------------------
+    # Construct directed neighbor list
+    # --------------------------------------------------------------
 
     neighbors = build_neighbors(
         structure=structure,
@@ -959,51 +2009,117 @@ def main() -> int:
         neighbor_species=neighbor_species,
     )
 
-    channel_results: Dict[str, Dict[str, np.ndarray | float]] = {}
-    for c in channels:
-        channel_results[c] = compute_channel(
-            structure=structure,
-            neighbors=neighbors,
-            central_mask=central_mask,
-            channel=c,
-            weight_mode=args.weight,
-            pair_stiffness=pair_stiffness,
+    # --------------------------------------------------------------
+    # Calculate each requested shear channel
+    # --------------------------------------------------------------
+
+    channel_results: Dict[
+        str,
+        Dict[str, np.ndarray | float],
+    ] = {}
+
+    for channel in channels:
+
+        channel_results[channel] = (
+            compute_channel(
+                structure=structure,
+                neighbors=neighbors,
+                central_mask=central_mask,
+                channel=channel,
+                weight_mode=args.weight,
+                pair_stiffness=pair_stiffness,
+            )
         )
 
-    aggregate = aggregate_channels(channel_results, central_mask)
+    # --------------------------------------------------------------
+    # Aggregate the requested channels at numerator/denominator level
+    # --------------------------------------------------------------
+
+    aggregate = aggregate_channels(
+        channel_results,
+        central_mask,
+    )
+
+    # --------------------------------------------------------------
+    # Output files
+    # --------------------------------------------------------------
 
     prefix = args.output
-    csv_path = prefix + ".csv"
-    xyz_path = prefix + ".extxyz"
-    summary_path = prefix + "_summary.txt"
+
+    csv_path = (
+        prefix + ".csv"
+    )
+
+    xyz_path = (
+        prefix + ".extxyz"
+    )
+
+    summary_path = (
+        prefix + "_summary.txt"
+    )
 
     write_csv(
-        csv_path, structure, neighbors, channel_results, aggregate, central_mask
+        path=csv_path,
+        structure=structure,
+        neighbors=neighbors,
+        channel_results=channel_results,
+        aggregate=aggregate,
+        central_mask=central_mask,
     )
-    write_extxyz(xyz_path, structure, aggregate)
+
+    write_extxyz(
+        path=xyz_path,
+        structure=structure,
+        aggregate=aggregate,
+    )
+
     write_summary(
-        summary_path,
-        structure,
-        central_species,
-        neighbor_species,
-        channels,
-        channel_results,
-        aggregate,
-        neighbors,
-        args.weight,
-        args.cutoff,
-        pair_cutoffs,
+        path=summary_path,
+        structure=structure,
+        central_species=central_species,
+        neighbor_species=neighbor_species,
+        channels=channels,
+        channel_results=channel_results,
+        aggregate=aggregate,
+        neighbors=neighbors,
+        weight_mode=args.weight,
+        cutoff=args.cutoff,
+        pair_cutoffs=pair_cutoffs,
     )
 
     if args.plot:
-        make_plot(prefix + "_hist.png", aggregate)
 
-    print(f"Saved {csv_path}")
-    print(f"Saved {xyz_path}")
-    print(f"Saved {summary_path}")
+        make_plot(
+            prefix + "_hist.png",
+            aggregate,
+        )
+
+    # --------------------------------------------------------------
+    # Terminal summary
+    # --------------------------------------------------------------
+
+    print(
+        f"Saved {csv_path}"
+    )
+
+    print(
+        f"Saved {xyz_path}"
+    )
+
+    print(
+        f"Saved {summary_path}"
+    )
+
     if args.plot:
-        print(f"Saved {prefix}_hist.png")
-    print(f"Global aggregate F_IS = {aggregate['global_FIS']:.12g}")
+
+        print(
+            f"Saved {prefix}_hist.png"
+        )
+
+    print(
+        "Global aggregate F_IS = "
+        f"{aggregate['global_FIS']:.12g}"
+    )
 
     return 0
 
