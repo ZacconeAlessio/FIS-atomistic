@@ -1,0 +1,84 @@
+name: FIS tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.11", "3.13"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run analytic self-tests
+        run: python fis_atomistic.py --self-test
+
+      - name: Run inversion-pair file example
+        run: |
+          python fis_atomistic.py examples/inversion_pairs/structure.xyz \
+            --pair-cutoffs '{"Si-O":1.1}' \
+            --central Si \
+            --neighbors O \
+            --pbc none \
+            --weight direction \
+            --output ci_inversion
+
+      - name: Validate inversion-pair output
+        run: |
+          python - <<'PY'
+          import csv
+
+          with open("ci_inversion.csv", newline="") as f:
+              rows = list(csv.DictReader(f))
+
+          si = next(row for row in rows if row["species"] == "Si")
+
+          assert abs(float(si["FIS_xy"]) - 1.0) < 1e-10
+          assert abs(float(si["FIS_xz"]) - 1.0) < 1e-10
+          assert abs(float(si["FIS_yz"]) - 1.0) < 1e-10
+          assert abs(float(si["FIS_aggregate"]) - 1.0) < 1e-10
+          PY
+
+      - name: Run tetrahedron file example
+        run: |
+          python fis_atomistic.py examples/tetrahedron/structure.xyz \
+            --pair-cutoffs '{"Si-O":1.1}' \
+            --central Si \
+            --neighbors O \
+            --pbc none \
+            --weight direction \
+            --output ci_tetrahedron
+
+      - name: Validate tetrahedron output
+        run: |
+          python - <<'PY'
+          import csv
+
+          target = -1.0 / 3.0
+
+          with open("ci_tetrahedron.csv", newline="") as f:
+              rows = list(csv.DictReader(f))
+
+          si = next(row for row in rows if row["species"] == "Si")
+
+          assert abs(float(si["FIS_xy"]) - target) < 1e-10
+          assert abs(float(si["FIS_xz"]) - target) < 1e-10
+          assert abs(float(si["FIS_yz"]) - target) < 1e-10
+          assert abs(float(si["FIS_aggregate"]) - target) < 1e-10
+          PY
