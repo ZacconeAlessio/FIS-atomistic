@@ -984,7 +984,7 @@ def pair_stiffness_value(
     return float(
         pair_stiffness[pair]
     )
-
+    
 def compute_channel(
     structure: Structure,
     neighbors: List[
