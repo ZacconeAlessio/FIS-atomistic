@@ -1,0 +1,3 @@
+numpy>=1.23
+ase>=3.22
+matplotlib>=3.6
