@@ -619,7 +619,12 @@ Users are encouraged to validate any proposed connection to plasticity, soft mod
 
 ## Citation
 
-If you use the conceptual basis of the order parameter, please cite:
+If you use this code or the local inversion-symmetry $F_{\mathrm{IS}}$ methodology in a publication, please cite:
+
+> R. Milkus and A. Zaccone,  
+> **Local inversion-symmetry breaking controls the boson peak in glasses and crystals**,  
+> *Physical Review B* **93**, 094204 (2016).  
+> DOI: https://doi.org/10.1103/PhysRevB.93.094204
 
 ```bibtex
 @article{MilkusZaccone2016,
@@ -633,9 +638,7 @@ If you use the conceptual basis of the order parameter, please cite:
 }
 ```
 
-If you publish results obtained using this repository, please also cite the repository release or DOI if one is assigned.
-
----
+This repository provides an atomistic implementation and extension of the local inversion-symmetry analysis described in the paper above.
 
 ## License
 
