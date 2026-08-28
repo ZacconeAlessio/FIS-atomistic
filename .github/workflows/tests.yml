@@ -14,10 +14,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -82,3 +82,19 @@ jobs:
           assert abs(float(si["FIS_yz"]) - target) < 1e-10
           assert abs(float(si["FIS_aggregate"]) - target) < 1e-10
           PY
+
+      - name: Verify missing pair stiffness raises an error
+        run: |
+          if python fis_atomistic.py examples/tetrahedron/structure.xyz \
+            --pair-cutoffs '{"Si-O":1.1}' \
+            --central Si \
+            --neighbors O \
+            --pbc none \
+            --weight stiffness-distance \
+            --output ci_missing_stiffness
+          then
+            echo "ERROR: calculation should have failed because Si-O stiffness was not supplied."
+            exit 1
+          else
+            echo "Missing-stiffness check passed."
+          fi
