@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 
-message: "If you use this software in research, please cite the software and the preferred scientific reference below."
+message: "If you use this software or the F_IS methodology in research, please cite the Milkus-Zaccone paper below."
 
 title: "FIS-Atomistic"
 
@@ -10,14 +10,14 @@ authors:
   - family-names: "Zaccone"
     given-names: "Alessio"
 
-abstract: "Python implementation of a local inversion-symmetry and affine-force-imbalance descriptor for atomistic structures."
+abstract: "Python implementation of the local inversion-symmetry F_IS and affine-force-imbalance descriptor for atomistic structures."
 
 license: MIT
 
 repository-code: "https://github.com/ZacconeAlessio/Local-inversion-symmetry-F_IS-predictor-of-nonaffinity-in-atomistic-materials-"
 
 keywords:
-  - inversion symmetry
+  - local inversion symmetry
   - nonaffine response
   - atomistic simulation
   - affine-force field
@@ -34,5 +34,6 @@ preferred-citation:
   title: "Local inversion-symmetry breaking controls the boson peak in glasses and crystals"
   journal: "Physical Review B"
   volume: "93"
+  issue: "9"
   year: 2016
   doi: "10.1103/PhysRevB.93.094204"
