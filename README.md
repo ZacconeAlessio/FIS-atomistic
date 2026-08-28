@@ -12,53 +12,73 @@ The implementation is inspired by the affine-force-field construction of:
 
 The code measures how strongly the bond contributions around each atom fail to cancel under a prescribed shear/strain channel.
 
-For atom \(i\),
+For atom \(i\), the affine-force field for the strain channel \((\mu,\nu)\) is
 
-\[
+$$
 \boldsymbol{\Xi}_i^{\mu\nu}
 =
-\sum_j w_{ij}\,
-\mathbf n_{ij}\,
-n_{ij}^{\mu}n_{ij}^{\nu},
-\]
+\sum_j
+w_{ij}\,
+\mathbf{n}_{ij}\,
+n_{ij}^{\mu} n_{ij}^{\nu},
+$$
 
 with normalization
 
-\[
+$$
 D_i^{\mu\nu}
 =
 \sum_j
-w_{ij}^2
-\left(n_{ij}^{\mu}n_{ij}^{\nu}\right)^2,
-\]
+w_{ij}^{\,2}
+\left(
+n_{ij}^{\mu} n_{ij}^{\nu}
+\right)^2,
+$$
 
-and
+and the local inversion-symmetry parameter is
 
-\[
+$$
 F_{\mathrm{IS},i}^{\mu\nu}
 =
 1-
 \frac{
-|\boldsymbol{\Xi}_i^{\mu\nu}|^2
+\left|\boldsymbol{\Xi}_i^{\mu\nu}\right|^2
 }{
 D_i^{\mu\nu}
 }.
-\]
+$$
 
-The **same directed neighbor sum** is used in the numerator and denominator.
+The same **directed neighbor sum** is used in the numerator and denominator.
 
-An exactly inversion-paired local environment has cancellation of the affine-force field and therefore \(F_{\mathrm{IS}}\to 1\), provided the selected strain channel has a nonzero denominator.
+For a perfectly inversion-symmetric local environment, the bond contributions cancel pairwise,
 
-The repository also reports
+$$
+\boldsymbol{\Xi}_i^{\mu\nu}=0,
+$$
 
-\[
-S_i \equiv 1-F_{\mathrm{IS},i}
+and therefore
+
+$$
+F_{\mathrm{IS},i}^{\mu\nu}=1,
+$$
+
+provided that \(D_i^{\mu\nu}\neq 0\).
+
+It is also useful to define the complementary affine-force-imbalance measure
+
+$$
+S_i^{\mu\nu}
+\equiv
+1-F_{\mathrm{IS},i}^{\mu\nu}
 =
-\frac{|\boldsymbol{\Xi}_i|^2}{D_i},
-\]
+\frac{
+\left|\boldsymbol{\Xi}_i^{\mu\nu}\right|^2
+}{
+D_i^{\mu\nu}
+}.
+$$
 
-called `softness_aggregate` in the output. Larger \(S_i\) means larger local affine-force imbalance.
-
+Larger \(S_i\) corresponds to stronger local inversion-symmetry breaking and a larger local affine-force imbalance.
 ## What should \(F_{\mathrm{IS}}\) be interpreted as?
 
 The intended use is as a **structural proxy** for local environments that may be more susceptible to:
