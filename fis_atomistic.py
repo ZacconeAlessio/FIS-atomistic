@@ -962,16 +962,28 @@ def pair_stiffness_value(
     ],
 ) -> float:
 
-    return float(
-        pair_stiffness.get(
-            canonical_pair(
-                species_i,
-                species_j,
-            ),
-            1.0,
-        )
+    pair = canonical_pair(
+        species_i,
+        species_j,
     )
 
+    if pair not in pair_stiffness:
+
+        pair_name = (
+            f"{pair[0]}-{pair[1]}"
+        )
+
+        raise ValueError(
+            "Missing pair stiffness for active pair "
+            f"{pair_name}. "
+            "When --weight stiffness-distance is used, "
+            "provide a --pair-stiffness value for every "
+            "active bond type."
+        )
+
+    return float(
+        pair_stiffness[pair]
+    )
 
 def compute_channel(
     structure: Structure,
