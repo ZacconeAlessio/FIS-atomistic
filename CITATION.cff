@@ -14,7 +14,7 @@ abstract: "Python implementation of the local inversion-symmetry F_IS and affine
 
 license: MIT
 
-repository-code: "https://github.com/ZacconeAlessio/Local-inversion-symmetry-F_IS-predictor-of-nonaffinity-in-atomistic-materials-"
+repository-code: "https://github.com/ZacconeAlessio/FIS-atomistic"
 
 keywords:
   - local inversion symmetry
