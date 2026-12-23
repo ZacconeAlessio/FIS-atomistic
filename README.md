@@ -838,3 +838,7 @@ If you discover a case in which the neighbor construction or normalization gives
 - the relevant output files.
 
 This information makes numerical and physical issues much easier to reproduce and diagnose.
+
+## Related work on nonaffine elasticity
+
+[Nonaffine Elasticity and Jamming](https://github.com/ZacconeAlessio/Nonaffine-Elasticity-and-Jamming) explores how local inversion symmetry affects force cancellation under shear and how nonaffine relaxation reduces rigidity. [Run the examples in Colab](https://colab.research.google.com/github/ZacconeAlessio/Nonaffine-Elasticity-and-Jamming/blob/main/Jamming.ipynb).
