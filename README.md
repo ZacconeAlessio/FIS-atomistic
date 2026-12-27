@@ -842,3 +842,7 @@ This information makes numerical and physical issues much easier to reproduce an
 ## Related work on nonaffine elasticity
 
 [Nonaffine Elasticity and Jamming](https://github.com/ZacconeAlessio/Nonaffine-Elasticity-and-Jamming) explores how local inversion symmetry affects force cancellation under shear and how nonaffine relaxation reduces rigidity. [Run the examples in Colab](https://colab.research.google.com/github/ZacconeAlessio/Nonaffine-Elasticity-and-Jamming/blob/main/Jamming.ipynb).
+
+## Stay updated
+
+[Follow Alessio Zaccone on GitHub](https://github.com/ZacconeAlessio) for new research software, analytical models and reproducible examples in nonaffine elasticity, glass physics, rheology and jamming.
