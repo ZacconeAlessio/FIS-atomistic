@@ -843,6 +843,12 @@ This information makes numerical and physical issues much easier to reproduce an
 
 [Nonaffine Elasticity and Jamming](https://github.com/ZacconeAlessio/Nonaffine-Elasticity-and-Jamming) explores how local inversion symmetry affects force cancellation under shear and how nonaffine relaxation reduces rigidity. [Run the examples in Colab](https://colab.research.google.com/github/ZacconeAlessio/Nonaffine-Elasticity-and-Jamming/blob/main/Jamming.ipynb).
 
+## Explore related research software
+
+- [NALD_atomistic](https://github.com/ZacconeAlessio/NALD_atomistic) — Atomistic viscoelasticity and experimental time-scale bridging.
+- [NALD_coarse-grained](https://github.com/ZacconeAlessio/NALD_coarse-grained) — Frequency-dependent storage and loss moduli from coarse-grained models.
+- [NALD_viscosity](https://github.com/ZacconeAlessio/NALD_viscosity) — Microscopic shear viscosity and developing bulk-viscosity tools.
+
 ## Stay updated
 
 [Follow Alessio Zaccone on GitHub](https://github.com/ZacconeAlessio) for new research software, analytical models and reproducible examples in nonaffine elasticity, glass physics, rheology and jamming.
