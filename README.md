@@ -852,3 +852,10 @@ This information makes numerical and physical issues much easier to reproduce an
 ## Stay updated
 
 [Follow Alessio Zaccone on GitHub](https://github.com/ZacconeAlessio) for new research software, analytical models and reproducible examples in nonaffine elasticity, glass physics, rheology and jamming.
+
+## Research background and original publications
+
+- [Local inversion symmetry and the boson peak (2016)](https://zacconealessio.github.io/paper-inversion-symmetry-2016.html)
+- [Analytical nonaffine elasticity (2011)](https://zacconealessio.github.io/paper-nonaffine-elasticity-2011.html)
+
+These pages provide bibliographic details, physical assumptions and links to the original journal articles.
